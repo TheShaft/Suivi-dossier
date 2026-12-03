@@ -1,5 +1,5 @@
 /* Service worker : l'app démarre aussi hors connexion. Incrémenter V pour forcer une mise à jour. */
-var V="suivi-v6";
+var V="suivi-v7";
 var FICHIERS=["./","index.html","firebase-config.js","fb-sdk.js","cloud.js","manifest.webmanifest","icon-192.png","icon-512.png","icon-512-maskable.png","apple-touch-icon.png"];
 self.addEventListener("install",function(e){
   e.waitUntil(caches.open(V).then(function(c){return Promise.all(FICHIERS.map(function(f){return c.add(f).catch(function(){});}));}).then(function(){return self.skipWaiting();}));
@@ -24,6 +24,7 @@ function reseauPuisCache(r,cle){
 self.addEventListener("fetch",function(e){
   var r=e.request,u=new URL(r.url);
   if(r.method!=="GET")return;
+  if(u.origin===location.origin&&u.pathname.indexOf("/pv/")!==-1)return; /* page Suivi des PV : pas gérée ici */
   if(u.origin===location.origin){
     e.respondWith(reseauPuisCache(r,r.mode==="navigate"?"index.html":r));
     return;

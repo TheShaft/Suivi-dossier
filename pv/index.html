@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Suivi des PV</title>
+<meta name="theme-color" content="#214e88">
+<style>
+:root{
+  --bg:#f3f4f7;--card:#fff;--ink:#1d2433;--muted:#667085;--line:#e3e6ec;--acc:#214e88;
+  --bl:#dae8fc;--blb:#6c8ebf;--ye:#fff2cc;--yeb:#d6b656;--re:#f8cecc;--reb:#b85450;
+  --gn:#d5e8d4;--gnb:#82b366;--pu:#e1d5e7;--pub:#9673a6;--gr:#eceef2;--grb:#98a2b3;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:5;background:var(--acc);color:#fff;padding:10px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;flex:1;min-width:140px}
+.hb{background:rgba(255,255,255,.16);border:0;color:#fff;border-radius:8px;padding:8px 12px;cursor:pointer}
+.hb:hover{background:rgba(255,255,255,.28)}
+.hb.main{background:#fff;color:var(--acc);font-weight:600}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
+.tile{border:2px solid;border-radius:10px;padding:14px 10px;text-align:center;cursor:pointer;user-select:none;transition:transform .08s,box-shadow .08s}
+.tile:hover{transform:translateY(-1px);box-shadow:0 3px 10px rgba(0,0,0,.08)}
+.tile .n{font-size:28px;font-weight:700;line-height:1.1}
+.tile .l{font-size:14px}
+.tile.on{box-shadow:0 0 0 3px var(--ink) inset}
+.tile.static{cursor:default}.tile.static:hover{transform:none;box-shadow:none}
+.bl{background:var(--bl);border-color:var(--blb)}.ye{background:var(--ye);border-color:var(--yeb)}
+.re{background:var(--re);border-color:var(--reb)}.gn{background:var(--gn);border-color:var(--gnb)}
+.pu{background:var(--pu);border-color:var(--pub)}.gr{background:var(--gr);border-color:var(--grb)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+.bar input[type=search]{flex:1;min-width:160px}
+.bar label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:14px}
+input,select,textarea{border:1px solid #cfd4dc;border-radius:7px;padding:7px 9px;background:#fff}
+input:focus,select:focus,textarea:focus{outline:2px solid #9bb8e0;border-color:var(--acc)}
+.grp{background:var(--card);border:1px solid #9aa3b2;border-radius:10px;margin-bottom:14px;overflow:hidden}
+.gh{display:grid;grid-template-columns:1.6fr repeat(5,1fr);border-bottom:1px solid #9aa3b2;background:#fafbfc}
+.gh div{padding:10px;border-left:1px solid #c9ced8;text-align:center;font-size:14px}
+.gh div:first-child{border-left:0;text-align:left;font-weight:600;font-size:15px}
+.gh b{font-size:16px}
+.rows{padding:6px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;border-left:6px solid transparent}
+.row:hover{background:#f1f4f9}
+.row .num{font-family:ui-monospace,Consolas,monospace;font-weight:600}
+.row .txt{flex:1}
+.row .sub{color:var(--muted);font-size:13px}
+.chip{display:inline-block;min-width:96px;text-align:center;border:1px solid;border-radius:999px;padding:1px 9px;font-size:13px;white-space:nowrap}
+.row.s-cours{border-left-color:var(--blb)}.row.s-relance{border-left-color:var(--yeb)}.row.s-p30{border-left-color:var(--reb)}
+.row.s-recup{border-left-color:var(--gnb)}.row.s-avalider{border-left-color:var(--grb)}
+.empty{text-align:center;color:var(--muted);padding:40px 10px;background:var(--card);border-radius:10px;border:1px dashed #c9ced8}
+.foot{color:var(--muted);font-size:13px;text-align:center;margin:18px 0 30px}
+dialog{border:0;border-radius:14px;padding:0;width:min(560px,96vw);max-height:92vh;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(20,25,40,.45)}
+.dh{padding:14px 18px;border-bottom:1px solid var(--line);font-weight:700;font-size:17px;display:flex;align-items:center;gap:8px}
+.dh .x{margin-left:auto;background:none;border:0;font-size:22px;cursor:pointer;color:var(--muted)}
+.db{padding:14px 18px;overflow:auto;max-height:calc(92vh - 130px)}
+.df{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.f{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.f>span{font-size:13px;color:var(--muted);font-weight:600}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.seg{display:flex;gap:6px}
+.seg label{flex:1;text-align:center;border:1px solid #cfd4dc;border-radius:7px;padding:7px;cursor:pointer}
+.seg input{display:none}
+.seg label:has(input:checked){background:var(--acc);color:#fff;border-color:var(--acc)}
+.btn{border:1px solid #cfd4dc;background:#fff;border-radius:8px;padding:8px 14px;cursor:pointer}
+.btn:hover{background:#f3f5f9}
+.btn.p{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.btn.p:hover{filter:brightness(1.1)}
+.btn.d{color:#b42318;border-color:#f0c2be}
+.btn.g{background:var(--gn);border-color:var(--gnb)}
+.btn.y{background:var(--ye);border-color:var(--yeb)}
+.warn{color:#b42318;font-size:13px;min-height:1em}
+.acts{display:flex;flex-wrap:wrap;gap:8px;padding:10px;background:#f6f8fb;border-radius:10px;margin-bottom:14px}
+.info{font-size:13px;color:var(--muted);margin:0 0 10px}
+textarea{width:100%;resize:vertical}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d2433;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+.toast.on{opacity:.95}
+@media (max-width:760px){
+  .tiles{grid-template-columns:repeat(2,1fr)}
+  .tiles .tile:last-child{grid-column:span 2}
+  .gh{grid-template-columns:repeat(5,1fr)}
+  .gh div:first-child{grid-column:1/-1;border-bottom:1px solid #c9ced8}
+  .gh div:nth-child(2){border-left:0}
+  .gh div{padding:7px 4px;font-size:12px}
+  .row{flex-wrap:wrap}
+  .f2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Suivi des permissions de voirie</h1>
+  <button class="hb" id="bExport" title="Exporter en CSV (Excel)">Export Excel</button>
+  <button class="hb" id="bConf" title="Réglages et sauvegarde">⚙ Réglages</button>
+  <button class="hb main" id="bAdd">+ Ajouter un PV</button>
+</header>
+<main>
+  <div class="tiles" id="tiles"></div>
+  <div class="bar">
+    <input type="search" id="q" placeholder="Rechercher (n° dossier, ville, rue…)">
+    <label>CHAFF <select id="fChaff"></select></label>
+    <label>Contrat <select id="fContrat"><option value="">Tous</option><option>RCC</option><option>BEIN</option></select></label>
+    <label>Grouper par <select id="fGrp"><option value="chaff">CHAFF</option><option value="contrat">Contrat</option><option value="ville">Ville</option><option value="">Aucun</option></select></label>
+    <label>Trier <select id="fTri">
+      <option value="anc">Plus anciens d'abord</option><option value="rec">Plus récents d'abord</option>
+      <option value="num">N° dossier</option><option value="ville">Ville</option></select></label>
+    <label><input type="checkbox" id="fMasq"> Masquer les récupérées</label>
+  </div>
+  <div id="list"></div>
+  <p class="foot" id="foot"></p>
+</main>
+
+<!-- Ajout / modification -->
+<dialog id="dPv"><form method="dialog" id="fPv" novalidate>
+  <div class="dh"><span id="pvTitre">Ajouter un PV</span><button class="x" value="x" type="button" data-close>×</button></div>
+  <div class="db">
+    <div class="acts" id="pvActs"></div>
+    <p class="info" id="pvEtat"></p>
+    <div class="f2">
+      <label class="f"><span>N° dossier</span><input id="iNum" placeholder="XXX000000" autocomplete="off" maxlength="12" style="text-transform:uppercase"></label>
+      <div class="f"><span>Contrat</span><div class="seg">
+        <label><input type="radio" name="contrat" value="RCC" checked>RCC</label>
+        <label><input type="radio" name="contrat" value="BEIN">BEIN</label></div></div>
+    </div>
+    <label class="f"><span>CHAFF</span><input id="iChaff" list="lChaff" placeholder="Prénom NOM" autocomplete="off"></label>
+    <div class="f2">
+      <label class="f"><span>Date de dépôt</span><input type="date" id="iDepot"></label>
+      <label class="f"><span>Date reçu (PV récupérée)</span><input type="date" id="iRecu"></label>
+    </div>
+    <div class="f2">
+      <label class="f"><span>Ville</span><input id="iVille" list="lVille" autocomplete="off"></label>
+      <label class="f"><span>Rue</span><input id="iRue" autocomplete="off"></label>
+    </div>
+    <label class="f"><span>Note (facultatif)</span><textarea id="iNote" rows="2"></textarea></label>
+    <p class="warn" id="pvWarn"></p>
+  </div>
+  <div class="df">
+    <button type="button" class="btn d" id="pvDel">Supprimer</button>
+    <span style="flex:1"></span>
+    <button type="button" class="btn" data-close>Annuler</button>
+    <button type="button" class="btn p" id="pvSave">Enregistrer</button>
+  </div>
+</form></dialog>
+<datalist id="lChaff"></datalist><datalist id="lVille"></datalist>
+
+<!-- Validation du dépôt -->
+<dialog id="dVal"><div>
+  <div class="dh">Valider le dépôt ?<button class="x" type="button" data-close>×</button></div>
+  <div class="db"><p id="valTxt"></p><p class="info">La validation lance le décompte des jours et prépare le mail avec les infos du dossier.</p></div>
+  <div class="df"><button class="btn" data-close type="button">Plus tard</button><button class="btn p" id="valOk" type="button">Valider et rédiger le mail</button></div>
+</div></dialog>
+
+<!-- Récupération -->
+<dialog id="dRec"><div>
+  <div class="dh">PV récupérée<button class="x" type="button" data-close>×</button></div>
+  <div class="db"><p id="recTxt"></p><label class="f"><span>Date de récupération</span><input type="date" id="recDate"></label><p class="info" id="recDelai"></p></div>
+  <div class="df"><button class="btn" data-close type="button">Annuler</button><button class="btn p" id="recOk" type="button">Confirmer et rédiger le mail</button></div>
+</div></dialog>
+
+<!-- Mail -->
+<dialog id="dMail"><div>
+  <div class="dh"><span id="mailTitre">Mail</span><button class="x" type="button" data-close>×</button></div>
+  <div class="db">
+    <label class="f"><span>À</span><input id="mTo" placeholder="destinataire@exemple.fr"></label>
+    <label class="f"><span>Cc</span><input id="mCc"></label>
+    <label class="f"><span>Objet</span><input id="mSubj"></label>
+    <label class="f"><span>Message</span><textarea id="mBody" rows="12"></textarea></label>
+  </div>
+  <div class="df"><button class="btn" data-close type="button">Fermer</button><button class="btn" id="mCopy" type="button">Copier le texte</button><button class="btn p" id="mOpen" type="button">Ouvrir dans Outlook</button></div>
+</div></dialog>
+
+<!-- Réglages -->
+<dialog id="dConf"><div>
+  <div class="dh">Réglages<button class="x" type="button" data-close>×</button></div>
+  <div class="db">
+    <p class="info">Destinataires proposés par défaut dans les mails (plusieurs adresses : séparer par « ; »).</p>
+    <label class="f"><span>À — mail de dépôt</span><input id="cToDepot"></label>
+    <label class="f"><span>À — mail de relance</span><input id="cToRelance"></label>
+    <label class="f"><span>À — mail de récupération</span><input id="cToRecup"></label>
+    <label class="f"><span>Cc (tous les mails)</span><input id="cCc"></label>
+    <label class="f"><span>Signature</span><textarea id="cSig" rows="3"></textarea></label>
+    <div class="f2">
+      <label class="f"><span>« À relancer » après (jours ouvrés)</span><input type="number" id="cS1" min="1"></label>
+      <label class="f"><span>« PV &gt; 30j » après (jours ouvrés)</span><input type="number" id="cS2" min="1"></label>
+    </div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:8px 0 14px">
+    <p class="info"><b>Sauvegarde.</b> Les PV sont enregistrés dans ce navigateur, sur cet ordinateur. Pense à télécharger une sauvegarde de temps en temps (et avant de vider l'historique du navigateur). <span id="lastBak"></span></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="bBak" type="button">Télécharger une sauvegarde</button>
+      <button class="btn" id="bRest" type="button">Restaurer une sauvegarde…</button>
+      <input type="file" id="fRest" accept=".json,application/json" hidden>
+    </div>
+  </div>
+  <div class="df"><button class="btn" data-close type="button">Annuler</button><button class="btn p" id="cSave" type="button">Enregistrer</button></div>
+</div></dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+"use strict";
+var LS = "pv-data-v1", LSC = "pv-conf-v1", LSU = "pv-ui-v1", LSB = "pv-bak-v1";
+function ld(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+function sv(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast("Enregistrement impossible dans ce navigateur"); } }
+
+var items = ld(LS, {});
+var conf = Object.assign({ toDepot: "", toRelance: "", toRecup: "", cc: "", sig: "", s1: 15, s2: 30 }, ld(LSC, {}));
+var ui = Object.assign({ st: "", chaff: "", contrat: "", grp: "chaff", tri: "anc", masq: false, q: "" }, ld(LSU, {}));
+
+function $(id) { return document.getElementById(id); }
+function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+function toast(t) { var e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(function () { e.classList.remove("on"); }, 2200); }
+
+/* ---------- dates & jours ouvrés (lundi → vendredi) ---------- */
+function pad(n) { return (n < 10 ? "0" : "") + n; }
+function ymd(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+function today() { return ymd(new Date()); }
+function pd(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ""); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; }
+function fr(s) { var d = pd(s); return d ? pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() : "—"; }
+function jo(a, b) {
+  var d = pd(a), e = pd(b), n = 0;
+  if (!d || !e || e <= d) return 0;
+  while (d < e) { d.setDate(d.getDate() + 1); var w = d.getDay(); if (w > 0 && w < 6) n++; }
+  return n;
+}
+
+/* ---------- statuts ---------- */
+var ST = {
+  avalider: { l: "dépôt à valider", c: "gr" },
+  cours: { l: "en cours", c: "bl" },
+  relance: { l: "à relancer", c: "ye" },
+  p30: { l: "> 30j", c: "re" },
+  recup: { l: "reçu", c: "gn" }
+};
+function st(p) {
+  if (!p.valide) return "avalider";
+  if (p.recu) return "recup";
+  var n = jo(p.depot, today());
+  return n > conf.s2 ? "p30" : n > conf.s1 ? "relance" : "cours";
+}
+var ORD = { p30: 0, relance: 1, cours: 2, avalider: 3, recup: 4 };
+
+function ligne(p) {
+  var s = st(p), t = p.num + " - " + p.contrat + " - envoyé le " + fr(p.depot) + " : ";
+  if (s === "avalider") return t + "dépôt à valider";
+  if (s === "recup") return t + "reçu le " + fr(p.recu) + " (reçu en " + jo(p.depot, p.recu) + "j)";
+  return t + ST[s].l + " (en attente depuis " + jo(p.depot, today()) + "j)";
+}
+
+/* ---------- enregistrement ---------- */
+function liste() { return Object.keys(items).map(function (k) { return items[k]; }); }
+function save(p) { p.maj = Date.now(); items[p.id] = p; sv(LS, items); render(); }
+function remove(id) { delete items[id]; sv(LS, items); render(); }
+function uid() { return "pv" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+/* ---------- affichage ---------- */
+function filtre(base) {
+  var q = (ui.q || "").trim().toLowerCase();
+  return base.filter(function (p) {
+    if (ui.chaff && p.chaff !== ui.chaff) return false;
+    if (ui.contrat && p.contrat !== ui.contrat) return false;
+    if (q && [p.num, p.contrat, p.chaff, p.ville, p.rue, p.note].join(" ").toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  });
+}
+function tri(a, b) {
+  if (ui.tri === "num") return a.num.localeCompare(b.num);
+  if (ui.tri === "ville") return (a.ville || "").localeCompare(b.ville || "") || a.num.localeCompare(b.num);
+  var o = ORD[st(a)] - ORD[st(b)];
+  if (o) return o;
+  return ui.tri === "rec" ? (b.depot || "").localeCompare(a.depot || "") : (a.depot || "").localeCompare(b.depot || "");
+}
+
+function render() {
+  var all = liste(), base = filtre(all);
+  var cnt = { cours: 0, relance: 0, p30: 0, recup: 0, avalider: 0 }, dur = [];
+  base.forEach(function (p) { var s = st(p); cnt[s]++; if (s === "recup") dur.push(jo(p.depot, p.recu)); });
+  var moy = dur.length ? Math.round(dur.reduce(function (a, b) { return a + b; }, 0) / dur.length * 10) / 10 : null;
+
+  /* tuiles */
+  var T = $("tiles"); T.textContent = "";
+  [["cours", "PV en cours", "bl"], ["relance", "PV à relancer", "ye"], ["p30", "PV > 30j", "re"], ["recup", "PV récupérées", "gn"]].forEach(function (d) {
+    var t = el("div", "tile " + d[2] + (ui.st === d[0] ? " on" : ""));
+    t.appendChild(el("div", "n", cnt[d[0]])); t.appendChild(el("div", "l", d[1]));
+    t.title = ui.st === d[0] ? "Cliquer pour tout afficher" : "Cliquer pour n'afficher que ces PV";
+    t.onclick = function () { ui.st = ui.st === d[0] ? "" : d[0]; saveUi(); render(); };
+    T.appendChild(t);
+  });
+  var tm = el("div", "tile pu static");
+  tm.appendChild(el("div", "n", moy == null ? "—" : String(moy).replace(".", ",") + " j"));
+  tm.appendChild(el("div", "l", "Durée de récup. moy."));
+  tm.title = "Moyenne en jours ouvrés entre le dépôt et la réception (" + dur.length + " PV)";
+  T.appendChild(tm);
+
+  /* listes déroulantes CHAFF / villes */
+  var chaffs = uniq(all.map(function (p) { return p.chaff; })), villes = uniq(all.map(function (p) { return p.ville; }));
+  var fc = $("fChaff"); fc.textContent = ""; fc.appendChild(new Option("Tous", ""));
+  chaffs.forEach(function (c) { fc.appendChild(new Option(c, c)); });
+  if (ui.chaff && chaffs.indexOf(ui.chaff) < 0) ui.chaff = "";
+  fc.value = ui.chaff;
+  fill($("lChaff"), chaffs); fill($("lVille"), villes);
+
+  /* lignes visibles */
+  var vis = base.filter(function (p) {
+    var s = st(p);
+    if (ui.st) return s === ui.st;
+    if (ui.masq && s === "recup") return false;
+    return true;
+  });
+
+  var L = $("list"); L.textContent = "";
+  if (!all.length) { L.appendChild(el("div", "empty", "Aucun PV pour l'instant. Clique sur « + Ajouter un PV » pour commencer.")); }
+  else if (!vis.length) { L.appendChild(el("div", "empty", "Aucun PV ne correspond aux filtres.")); }
+  else {
+    var groupes = {};
+    vis.forEach(function (p) { var k = ui.grp ? (p[ui.grp] || "(non renseigné)") : ""; (groupes[k] = groupes[k] || []).push(p); });
+    Object.keys(groupes).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (k) {
+      var g = el("div", "grp");
+      if (ui.grp) {
+        var tous = base.filter(function (p) { return (p[ui.grp] || "(non renseigné)") === k; });
+        var c = function (f) { return tous.filter(f).length; };
+        var h = el("div", "gh");
+        h.appendChild(el("div", "", k));
+        [[c(function (p) { return p.contrat === "BEIN"; }), "PV BEIN"],
+         [c(function (p) { return p.contrat === "RCC"; }), "PV RCC"],
+         [c(function (p) { return st(p) === "relance"; }), "à relancer"],
+         [c(function (p) { return st(p) === "p30"; }), "> 30j"],
+         [c(function (p) { return st(p) === "recup"; }), "récupérée" + (c(function (p) { return st(p) === "recup"; }) > 1 ? "s" : "")]
+        ].forEach(function (x) { var d = el("div"); d.appendChild(el("b", "", x[0])); d.appendChild(document.createTextNode(" " + x[1])); h.appendChild(d); });
+        g.appendChild(h);
+      }
+      var rows = el("div", "rows");
+      groupes[k].sort(tri).forEach(function (p) {
+        var s = st(p), r = el("div", "row s-" + s);
+        r.appendChild(el("span", "chip " + ST[s].c, s === "recup" ? "récupérée" : ST[s].l));
+        var tx = el("div", "txt");
+        tx.appendChild(el("div", "", ligne(p)));
+        var sub = [p.ville, p.rue].filter(Boolean).join(" — ");
+        if (ui.grp !== "chaff" && p.chaff) sub = p.chaff + (sub ? " · " + sub : "");
+        if (p.relances && p.relances.length) sub += (sub ? " · " : "") + "relancé " + p.relances.length + " fois (dernière le " + fr(p.relances[p.relances.length - 1]) + ")";
+        if (sub) tx.appendChild(el("div", "sub", sub));
+        r.appendChild(tx);
+        r.onclick = function () { ouvrir(p.id); };
+        rows.appendChild(r);
+      });
+      g.appendChild(rows);
+      L.appendChild(g);
+    });
+  }
+  var b = ld(LSB, null);
+  $("foot").textContent = all.length + " PV enregistré" + (all.length > 1 ? "s" : "") + " · jours comptés du lundi au vendredi" +
+    (cnt.avalider ? " · " + cnt.avalider + " dépôt(s) à valider" : "") +
+    " · dernière sauvegarde : " + (b ? fr(b) : "jamais");
+}
+function uniq(a) { return a.filter(function (x, i) { return x && a.indexOf(x) === i; }).sort(function (x, y) { return x.localeCompare(y); }); }
+function fill(dl, vals) { dl.textContent = ""; vals.forEach(function (v) { var o = document.createElement("option"); o.value = v; dl.appendChild(o); }); }
+function saveUi() { sv(LSU, ui); }
+
+/* ---------- filtres ---------- */
+$("q").value = ui.q; $("fContrat").value = ui.contrat; $("fGrp").value = ui.grp; $("fTri").value = ui.tri; $("fMasq").checked = ui.masq;
+$("q").oninput = function () { ui.q = this.value; saveUi(); render(); };
+$("fChaff").onchange = function () { ui.chaff = this.value; saveUi(); render(); };
+$("fContrat").onchange = function () { ui.contrat = this.value; saveUi(); render(); };
+$("fGrp").onchange = function () { ui.grp = this.value; saveUi(); render(); };
+$("fTri").onchange = function () { ui.tri = this.value; saveUi(); render(); };
+$("fMasq").onchange = function () { ui.masq = this.checked; saveUi(); render(); };
+
+/* ---------- dialogues ---------- */
+document.querySelectorAll("[data-close]").forEach(function (b) { b.addEventListener("click", function () { b.closest("dialog").close(); }); });
+function show(d) { if (!d.open) d.showModal(); }
+
+var cur = null; /* id du PV ouvert (null = ajout) */
+function contratVal() { var r = document.querySelector("input[name=contrat]:checked"); return r ? r.value : "RCC"; }
+function setContrat(v) { document.querySelectorAll("input[name=contrat]").forEach(function (r) { r.checked = r.value === v; }); }
+
+function ouvrir(id) {
+  cur = id || null;
+  var p = id ? items[id] : null;
+  $("pvTitre").textContent = p ? "PV " + p.num : "Ajouter un PV";
+  $("iNum").value = p ? p.num : "";
+  setContrat(p ? p.contrat : "RCC");
+  $("iChaff").value = p ? p.chaff : (ui.chaff || "");
+  $("iDepot").value = p ? p.depot : today();
+  $("iRecu").value = p ? (p.recu || "") : "";
+  $("iVille").value = p ? p.ville : "";
+  $("iRue").value = p ? p.rue : "";
+  $("iNote").value = p ? (p.note || "") : "";
+  $("pvWarn").textContent = ""; delete $("pvWarn").dataset.ok; delete $("pvWarn").dataset.fmt;
+  $("pvDel").style.display = p ? "" : "none";
+  $("pvDel").textContent = "Supprimer"; delArm = false;
+  var A = $("pvActs"); A.textContent = ""; A.style.display = p ? "" : "none";
+  $("pvEtat").textContent = p ? "Statut : " + ligne(p).split(" : ").pop() : "";
+  if (p) {
+    var s = st(p);
+    if (s === "avalider") A.appendChild(act("Valider le dépôt", "btn p", function () { $("dPv").close(); demanderValidation(p.id); }));
+    if (s === "cours" || s === "relance" || s === "p30") {
+      A.appendChild(act("Relancer (mail)", "btn y", function () {
+        var q = items[p.id]; q.relances = (q.relances || []).concat(today()); save(q);
+        $("dPv").close(); mail("relance", q);
+      }));
+      A.appendChild(act("Marquer récupérée", "btn g", function () { $("dPv").close(); demanderRecup(p.id); }));
+    }
+    if (p.valide) A.appendChild(act("Mail de dépôt", "btn", function () { $("dPv").close(); mail("depot", items[p.id]); }));
+    if (s === "recup") {
+      A.appendChild(act("Mail de récupération", "btn", function () { $("dPv").close(); mail("recup", items[p.id]); }));
+      A.appendChild(act("Annuler la récupération", "btn", function () { var q = items[p.id]; q.recu = ""; save(q); ouvrir(q.id); toast("Récupération annulée"); }));
+    }
+  }
+  show($("dPv"));
+  if (!p) setTimeout(function () { $("iNum").focus(); }, 50);
+}
+function act(t, cls, fn) { var b = el("button", cls, t); b.type = "button"; b.onclick = fn; return b; }
+
+$("fPv").addEventListener("submit", function (e) { e.preventDefault(); });
+$("fPv").addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); $("pvSave").click(); } });
+$("bAdd").onclick = function () { ouvrir(null); };
+$("iNum").addEventListener("input", function () { var s = this.selectionStart; this.value = this.value.toUpperCase().replace(/\s/g, ""); try { this.setSelectionRange(s, s); } catch (e) {} });
+
+$("pvSave").onclick = function () {
+  var w = $("pvWarn"), num = $("iNum").value.trim().toUpperCase(), contrat = contratVal();
+  var chaff = $("iChaff").value.trim().replace(/\s+/g, " "), depot = $("iDepot").value, recu = $("iRecu").value;
+  if (!num) { w.textContent = "Saisis le n° de dossier."; $("iNum").focus(); return; }
+  if (!chaff) { w.textContent = "Saisis le CHAFF."; $("iChaff").focus(); return; }
+  if (!depot) { w.textContent = "Saisis la date de dépôt."; $("iDepot").focus(); return; }
+  if (recu && recu < depot) { w.textContent = "La date reçu est avant la date de dépôt."; $("iRecu").focus(); return; }
+  var doublon = liste().some(function (p) { return p.id !== cur && p.num === num && p.contrat === contrat; });
+  if (doublon && !w.dataset.ok) { w.textContent = "Un PV " + num + " " + contrat + " existe déjà. Clique à nouveau sur Enregistrer pour confirmer."; w.dataset.ok = "1"; return; }
+  delete w.dataset.ok;
+  if (!/^[A-Z]{3}\d{6}$/.test(num) && !w.dataset.fmt) { w.textContent = "Format attendu : 3 lettres + 6 chiffres (ex. BOR500256). Clique à nouveau sur Enregistrer pour garder « " + num + " »."; w.dataset.fmt = "1"; return; }
+  delete w.dataset.fmt;
+  var nouveau = !cur;
+  var p = nouveau ? { id: uid(), cree: Date.now(), valide: false, relances: [] } : items[cur];
+  p.num = num; p.contrat = contrat; p.chaff = chaff; p.depot = depot; p.recu = recu;
+  p.ville = $("iVille").value.trim(); p.rue = $("iRue").value.trim(); p.note = $("iNote").value.trim();
+  save(p);
+  $("dPv").close();
+  if (nouveau) demanderValidation(p.id); else toast("PV enregistré");
+};
+
+var delArm = false;
+$("pvDel").onclick = function () {
+  if (!delArm) { delArm = true; this.textContent = "Confirmer la suppression"; return; }
+  var p = items[cur]; remove(cur); $("dPv").close(); toast("PV " + (p ? p.num : "") + " supprimé");
+};
+
+/* validation du dépôt */
+var valId = null;
+function demanderValidation(id) {
+  valId = id; var p = items[id];
+  $("valTxt").textContent = "Valider le dépôt du PV " + p.num + " (" + p.contrat + ", " + (p.ville || "ville non renseignée") + ") déposé le " + fr(p.depot) + " ?";
+  show($("dVal"));
+}
+$("valOk").onclick = function () { var p = items[valId]; p.valide = true; save(p); $("dVal").close(); mail("depot", p); };
+
+/* récupération */
+var recId = null;
+function demanderRecup(id) {
+  recId = id; var p = items[id];
+  $("recTxt").textContent = "PV " + p.num + " (" + p.contrat + ") déposé le " + fr(p.depot) + ".";
+  $("recDate").value = today(); majDelai(); show($("dRec"));
+}
+function majDelai() { var p = items[recId], d = $("recDate").value; $("recDelai").textContent = d ? "Délai : " + jo(p.depot, d) + " jours ouvrés." : ""; }
+$("recDate").oninput = majDelai;
+$("recOk").onclick = function () {
+  var p = items[recId], d = $("recDate").value;
+  if (!d) { $("recDate").focus(); return; }
+  if (d < p.depot) { $("recDelai").textContent = "La date est avant le dépôt."; return; }
+  p.recu = d; save(p); $("dRec").close(); mail("recup", p);
+};
+
+/* ---------- mails ---------- */
+function mail(kind, p) {
+  var info = ["N° dossier : " + p.num, "Contrat : " + p.contrat, "CHAFF : " + p.chaff, "Date de dépôt : " + fr(p.depot), "Ville : " + (p.ville || "—"), "Rue : " + (p.rue || "—")];
+  var lieu = p.ville ? " - " + p.ville : "", subj, intro, to;
+  if (kind === "depot") {
+    subj = "Dépôt PV - " + p.num + " - " + p.contrat + lieu; to = conf.toDepot;
+    intro = ["Bonjour,", "", "Pour information, la demande de permission de voirie suivante a été déposée :"];
+  } else if (kind === "relance") {
+    var n = jo(p.depot, today());
+    subj = "Relance PV - " + p.num + " - " + p.contrat + lieu; to = conf.toRelance || conf.toDepot;
+    intro = ["Bonjour,", "", "Sauf erreur de ma part, la demande de permission de voirie ci-dessous, déposée le " + fr(p.depot) + ", est toujours en attente (" + n + " jours ouvrés).", "Pourriez-vous me tenir informé de son avancement ?"];
+  } else {
+    subj = "PV récupérée - " + p.num + " - " + p.contrat + lieu; to = conf.toRecup || conf.toDepot;
+    intro = ["Bonjour,", "", "La permission de voirie suivante a été récupérée le " + fr(p.recu) + " (délai : " + jo(p.depot, p.recu) + " jours ouvrés) :"];
+    info.push("Date de récupération : " + fr(p.recu));
+  }
+  var body = intro.concat([""], info.map(function (x) { return "- " + x; }), ["", "Cordialement,"]);
+  if (conf.sig) body.push(conf.sig);
+  $("mailTitre").textContent = kind === "depot" ? "Mail de dépôt" : kind === "relance" ? "Mail de relance" : "Mail de récupération";
+  $("mTo").value = to || ""; $("mCc").value = conf.cc || "";
+  $("mSubj").value = subj; $("mBody").value = body.join("\n");
+  show($("dMail"));
+}
+$("mOpen").onclick = function () {
+  var enc = function (s) { return encodeURIComponent(s).replace(/%0A/g, "%0D%0A"); };
+  var q = [], cc = $("mCc").value.trim();
+  if (cc) q.push("cc=" + encodeURIComponent(cc));
+  q.push("subject=" + enc($("mSubj").value), "body=" + enc($("mBody").value.replace(/\r/g, "")));
+  location.href = "mailto:" + encodeURIComponent($("mTo").value.trim()).replace(/%40/g, "@").replace(/%3B/g, ";") + "?" + q.join("&");
+};
+$("mCopy").onclick = function () {
+  var t = "Objet : " + $("mSubj").value + "\n\n" + $("mBody").value;
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast("Texte copié"); }, function () {
+    $("mBody").select(); try { document.execCommand("copy"); toast("Message copié"); } catch (e) { toast("Copie impossible"); }
+  });
+};
+
+/* ---------- réglages & sauvegarde ---------- */
+$("bConf").onclick = function () {
+  $("cToDepot").value = conf.toDepot; $("cToRelance").value = conf.toRelance; $("cToRecup").value = conf.toRecup;
+  $("cCc").value = conf.cc; $("cSig").value = conf.sig; $("cS1").value = conf.s1; $("cS2").value = conf.s2;
+  var b = ld(LSB, null); $("lastBak").textContent = "Dernière sauvegarde : " + (b ? fr(b) : "jamais") + ".";
+  show($("dConf"));
+};
+$("cSave").onclick = function () {
+  var s1 = parseInt($("cS1").value, 10) || 15, s2 = parseInt($("cS2").value, 10) || 30;
+  if (s2 <= s1) { toast("Le seuil « > 30j » doit être plus grand que « à relancer »"); return; }
+  conf = { toDepot: $("cToDepot").value.trim(), toRelance: $("cToRelance").value.trim(), toRecup: $("cToRecup").value.trim(),
+    cc: $("cCc").value.trim(), sig: $("cSig").value.replace(/\s+$/, ""), s1: s1, s2: s2 };
+  sv(LSC, conf); $("dConf").close(); render(); toast("Réglages enregistrés");
+};
+function dl(nom, txt, type) {
+  var a = document.createElement("a"), u = URL.createObjectURL(new Blob([txt], { type: type }));
+  a.href = u; a.download = nom; document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 500);
+}
+$("bBak").onclick = function () {
+  dl("Sauvegarde PV " + today() + ".json", JSON.stringify({ app: "suivi-pv", v: 1, date: new Date().toISOString(), items: items, conf: conf }, null, 1), "application/json");
+  sv(LSB, today()); $("lastBak").textContent = "Dernière sauvegarde : " + fr(today()) + "."; render();
+};
+$("bRest").onclick = function () { $("fRest").value = ""; $("fRest").click(); };
+$("fRest").onchange = function () {
+  var f = this.files[0]; if (!f) return;
+  var r = new FileReader();
+  r.onload = function () {
+    try {
+      var d = JSON.parse(r.result);
+      if (!d || d.app !== "suivi-pv" || typeof d.items !== "object") throw 0;
+      var n = 0;
+      Object.keys(d.items).forEach(function (k) { var p = d.items[k]; if (!items[k] || (p.maj || 0) > (items[k].maj || 0)) { items[k] = p; n++; } });
+      if (d.conf) conf = Object.assign(conf, d.conf);
+      sv(LS, items); sv(LSC, conf); $("dConf").close(); render();
+      toast(n + " PV restauré(s) ou mis à jour");
+    } catch (e) { toast("Fichier de sauvegarde invalide"); }
+  };
+  r.readAsText(f);
+};
+
+/* ---------- export Excel (CSV) ---------- */
+$("bExport").onclick = function () {
+  var rows = [["N° dossier", "Contrat", "CHAFF", "Date dépôt", "Date reçu", "Ville", "Rue", "Statut", "Jours ouvrés", "Relances", "Note"]];
+  liste().sort(function (a, b) { return a.chaff.localeCompare(b.chaff) || tri(a, b); }).forEach(function (p) {
+    var s = st(p);
+    rows.push([p.num, p.contrat, p.chaff, fr(p.depot), p.recu ? fr(p.recu) : "", p.ville, p.rue,
+      s === "recup" ? "récupérée" : ST[s].l, s === "recup" ? jo(p.depot, p.recu) : s === "avalider" ? "" : jo(p.depot, today()),
+      (p.relances || []).length, p.note || ""]);
+  });
+  var csv = rows.map(function (r) { return r.map(function (c) { c = String(c == null ? "" : c); return /[";\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(";"); }).join("\r\n");
+  dl("Suivi PV " + today() + ".csv", "﻿" + csv, "text/csv;charset=utf-8");
+};
+
+/* rappel de sauvegarde : une fois par semaine s'il y a des PV */
+render();
+(function () {
+  var b = ld(LSB, null), n = liste().length;
+  if (n && (!b || jo(b, today()) >= 5)) setTimeout(function () { toast("Pense à télécharger une sauvegarde (Réglages)"); }, 1200);
+})();
+/* les compteurs de jours avancent tout seuls si la page reste ouverte */
+setInterval(function () { if (!document.querySelector("dialog[open]")) render(); }, 10 * 60 * 1000);
+})();
+</script>
+</body>
+</html>

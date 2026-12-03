@@ -46,6 +46,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid #9bb8e0;border-color:v
 .ck{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer}
 .ck .pill{margin-left:auto;background:#eef1f6;border-radius:999px;padding:0 9px;font-size:13px;color:var(--muted)}
 .rad{display:flex;flex-direction:column;gap:6px}.rad label{display:flex;gap:8px;align-items:center;cursor:pointer}
+.rel{display:flex;gap:4px;flex:none}
+.rel button{border:1px solid var(--yeb);background:var(--ye);border-radius:6px;padding:3px 9px;font-size:13px;cursor:pointer;white-space:nowrap}
+.rel .rm{background:#fff;border-color:#cfd4dc;color:var(--muted)}
+.rel button:hover{filter:brightness(.96)}
 .btn:disabled{opacity:.5;cursor:default}
 .rows{padding:6px}
 .row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;border-left:6px solid transparent}
@@ -185,7 +189,6 @@ textarea{width:100%;resize:vertical}
   <div class="db">
     <p class="info">Destinataires proposés par défaut dans les mails (plusieurs adresses : séparer par « ; »).</p>
     <label class="f"><span>À — mail de dépôt</span><input id="cToDepot"></label>
-    <label class="f"><span>À — mail de relance</span><input id="cToRelance"></label>
     <label class="f"><span>À — mail de récupération</span><input id="cToRecup"></label>
     <label class="f"><span>Cc (tous les mails)</span><input id="cCc"></label>
     <label class="f"><span>Signature</span><textarea id="cSig" rows="3"></textarea></label>
@@ -371,6 +374,13 @@ function render() {
         if (p.relances && p.relances.length) sub += (sub ? " · " : "") + "relancé " + p.relances.length + " fois (dernière le " + fr(p.relances[p.relances.length - 1]) + ")";
         if (sub) tx.appendChild(el("div", "sub", sub));
         r.appendChild(tx);
+        if (s === "cours" || s === "relance" || s === "p30") {
+          var rb = el("div", "rel"), n = (p.relances || []).length;
+          if (n) { var bm = el("button", "rm", "−1"); bm.type = "button"; bm.title = "Retirer la dernière relance (clic par erreur)"; bm.onclick = function (ev) { ev.stopPropagation(); relance(p.id, -1); }; rb.appendChild(bm); }
+          var bp = el("button", "rp", "Relancé" + (n ? " (" + n + ")" : "") + " +1"); bp.type = "button"; bp.title = "Noter une relance aujourd'hui";
+          bp.onclick = function (ev) { ev.stopPropagation(); relance(p.id, 1); }; rb.appendChild(bp);
+          r.appendChild(rb);
+        }
         r.onclick = function () { ouvrir(p.id); };
         rows.appendChild(r);
       });
@@ -420,15 +430,13 @@ function ouvrir(id) {
   $("pvDel").style.display = p ? "" : "none";
   $("pvDel").textContent = "Supprimer"; delArm = false;
   var A = $("pvActs"); A.textContent = ""; A.style.display = p ? "" : "none";
-  $("pvEtat").textContent = p ? "Statut : " + ligne(p).split(" : ").pop() : "";
+  $("pvEtat").textContent = p ? "Statut : " + ligne(p).split(" : ").pop() + ((p.relances || []).length ? " · relancé " + p.relances.length + " fois (dernière le " + fr(p.relances[p.relances.length - 1]) + ")" : "") : "";
   if (p) {
     var s = st(p);
     if (s === "avalider") A.appendChild(act("Valider le dépôt", "btn p", function () { $("dPv").close(); demanderValidation(p.id); }));
     if (s === "cours" || s === "relance" || s === "p30") {
-      A.appendChild(act("Relancer (mail)", "btn y", function () {
-        var q = items[p.id]; q.relances = (q.relances || []).concat(today()); save(q);
-        $("dPv").close(); mail("relance", q);
-      }));
+      A.appendChild(act("Relancé +1", "btn y", function () { relance(p.id, 1); ouvrir(p.id); }));
+      if ((p.relances || []).length) A.appendChild(act("Relance −1", "btn", function () { relance(p.id, -1); ouvrir(p.id); }));
       A.appendChild(act("Marquer récupérée", "btn g", function () { $("dPv").close(); demanderRecup(p.id); }));
     }
     if (p.valide) A.appendChild(act("Mail de dépôt", "btn", function () { $("dPv").close(); mail("depot", items[p.id]); }));
@@ -439,6 +447,12 @@ function ouvrir(id) {
   }
   show($("dPv"));
   if (!p) setTimeout(function () { $("iNum").focus(); }, 50);
+}
+function relance(id, d) {
+  var q = items[id], l = (q.relances || []).slice();
+  if (d > 0) l.push(today()); else if (l.length) l.pop(); else return;
+  q.relances = l; save(q);
+  toast(d > 0 ? "Relance notée (" + l.length + ")" : "Relance retirée (" + l.length + ")");
 }
 function act(t, cls, fn) { var b = el("button", cls, t); b.type = "button"; b.onclick = fn; return b; }
 
@@ -538,7 +552,7 @@ $("mCopy").onclick = function () {
 
 /* ---------- réglages & sauvegarde ---------- */
 $("bConf").onclick = function () {
-  $("cToDepot").value = conf.toDepot; $("cToRelance").value = conf.toRelance; $("cToRecup").value = conf.toRecup;
+  $("cToDepot").value = conf.toDepot; $("cToRecup").value = conf.toRecup;
   $("cCc").value = conf.cc; $("cSig").value = conf.sig; $("cS1").value = conf.s1; $("cS2").value = conf.s2;
   var b = ld(LSB, null); $("lastBak").textContent = "Dernière sauvegarde : " + (b ? fr(b) : "jamais") + ".";
   show($("dConf"));
@@ -546,7 +560,7 @@ $("bConf").onclick = function () {
 $("cSave").onclick = function () {
   var s1 = parseInt($("cS1").value, 10) || 15, s2 = parseInt($("cS2").value, 10) || 30;
   if (s2 <= s1) { toast("Le seuil « > 30j » doit être plus grand que « à relancer »"); return; }
-  conf = { toDepot: $("cToDepot").value.trim(), toRelance: $("cToRelance").value.trim(), toRecup: $("cToRecup").value.trim(),
+  conf = { toDepot: $("cToDepot").value.trim(), toRecup: $("cToRecup").value.trim(),
     cc: $("cCc").value.trim(), sig: $("cSig").value.replace(/\s+$/, ""), s1: s1, s2: s2 };
   sv(LSC, conf); $("dConf").close(); render(); toast("Réglages enregistrés");
 };

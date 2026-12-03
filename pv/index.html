@@ -40,6 +40,13 @@ input:focus,select:focus,textarea:focus{outline:2px solid #9bb8e0;border-color:v
 .gh div{padding:10px;border-left:1px solid #c9ced8;text-align:center;font-size:14px}
 .gh div:first-child{border-left:0;text-align:left;font-weight:600;font-size:15px}
 .gh b{font-size:16px}
+.ghn{display:flex;align-items:center;gap:8px}.ghn span{flex:1}
+.xbtn{border:1px solid #82b366;background:#d5e8d4;color:#1e4620;border-radius:6px;padding:3px 9px;font-size:13px;cursor:pointer;font-weight:600}
+.xbtn:hover{filter:brightness(.96)}
+.ck{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer}
+.ck .pill{margin-left:auto;background:#eef1f6;border-radius:999px;padding:0 9px;font-size:13px;color:var(--muted)}
+.rad{display:flex;flex-direction:column;gap:6px}.rad label{display:flex;gap:8px;align-items:center;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:default}
 .rows{padding:6px}
 .row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;border-left:6px solid transparent}
 .row:hover{background:#f1f4f9}
@@ -92,7 +99,7 @@ textarea{width:100%;resize:vertical}
 <body>
 <header>
   <h1>Suivi des permissions de voirie</h1>
-  <button class="hb" id="bExport" title="Exporter en CSV (Excel)">Export Excel</button>
+  <button class="hb" id="bExport" title="Exporter en Excel (par catégorie, par CHAFF ou total)">Export Excel</button>
   <button class="hb" id="bConf" title="Réglages et sauvegarde">⚙ Réglages</button>
   <button class="hb main" id="bAdd">+ Ajouter un PV</button>
 </header>
@@ -196,8 +203,26 @@ textarea{width:100%;resize:vertical}
   <div class="df"><button class="btn" data-close type="button">Annuler</button><button class="btn p" id="cSave" type="button">Enregistrer</button></div>
 </div></dialog>
 
+<!-- Export Excel -->
+<dialog id="dExp"><div>
+  <div class="dh">Export Excel<button class="x" type="button" data-close>×</button></div>
+  <div class="db">
+    <div class="f"><span>Catégories <a href="#" id="eTout" style="font-weight:400;margin-left:6px">tout cocher</a></span><div id="eCats"></div></div>
+    <div class="f2">
+      <label class="f"><span>CHAFF</span><select id="eChaff"></select></label>
+      <label class="f"><span>Contrat</span><select id="eContrat"><option value="">Tous</option><option>RCC</option><option>BEIN</option></select></label>
+    </div>
+    <div class="f"><span>Présentation du fichier</span><div class="rad">
+      <label><input type="radio" name="eMode" value="cat" checked> Un onglet Total + un onglet par catégorie</label>
+      <label><input type="radio" name="eMode" value="chaff"> Un onglet Total + un onglet par CHAFF</label>
+      <label><input type="radio" name="eMode" value="one"> Un seul onglet</label></div></div>
+  </div>
+  <div class="df"><button class="btn" id="eTotal" type="button">Export total</button><span style="flex:1"></span><button class="btn p" id="eGo" type="button">Exporter la sélection</button></div>
+</div></dialog>
+
 <div class="toast" id="toast"></div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 (function () {
 "use strict";
@@ -322,7 +347,10 @@ function render() {
         var tous = base.filter(function (p) { return (p[ui.grp] || "(non renseigné)") === k; });
         var c = function (f) { return tous.filter(f).length; };
         var h = el("div", "gh");
-        h.appendChild(el("div", "", k));
+        var hn = el("div", "ghn"); hn.appendChild(el("span", "", k));
+        var bx = el("button", "xbtn", "Excel"); bx.type = "button"; bx.title = "Exporter ce groupe (onglet Total + un onglet par catégorie)";
+        bx.onclick = function (ev) { ev.stopPropagation(); ecrire(ongletsParCat(tous, CATS.map(function (c) { return c[0]; })), "PV_" + slug(k)); };
+        hn.appendChild(bx); h.appendChild(hn);
         [[c(function (p) { return p.contrat === "BEIN"; }), "PV BEIN"],
          [c(function (p) { return p.contrat === "RCC"; }), "PV RCC"],
          [c(function (p) { return st(p) === "relance"; }), "à relancer"],
@@ -548,17 +576,93 @@ $("fRest").onchange = function () {
   r.readAsText(f);
 };
 
-/* ---------- export Excel (CSV) ---------- */
-$("bExport").onclick = function () {
-  var rows = [["N° dossier", "Contrat", "CHAFF", "Date dépôt", "Date reçu", "Ville", "Rue", "Statut", "Jours ouvrés", "Relances", "Note"]];
-  liste().sort(function (a, b) { return a.chaff.localeCompare(b.chaff) || tri(a, b); }).forEach(function (p) {
-    var s = st(p);
-    rows.push([p.num, p.contrat, p.chaff, fr(p.depot), p.recu ? fr(p.recu) : "", p.ville, p.rue,
-      s === "recup" ? "récupérée" : ST[s].l, s === "recup" ? jo(p.depot, p.recu) : s === "avalider" ? "" : jo(p.depot, today()),
-      (p.relances || []).length, p.note || ""]);
+/* ---------- export Excel (.xlsx) : par catégorie, par CHAFF ou total ---------- */
+var CATS = [["avalider", "Dépôt à valider"], ["cours", "En cours"], ["relance", "À relancer"], ["p30", "Plus de 30j"], ["recup", "Récupérées"]];
+var COLS = ["N° dossier", "Contrat", "CHAFF", "Ville", "Rue", "Date dépôt", "Date reçu", "Statut", "Jours ouvrés", "Nb relances", "Dernière relance", "Note"];
+var DATECOLS = [5, 6, 10];
+function serial(s) { var d = pd(s); return d ? (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1899, 11, 30)) / 864e5 : null; }
+function feuille(ps) {
+  var data = [COLS];
+  ps.slice().sort(function (a, b) { return a.chaff.localeCompare(b.chaff) || tri(a, b); }).forEach(function (p) {
+    var s = st(p), rl = p.relances || [];
+    data.push([p.num, p.contrat, p.chaff, p.ville || "", p.rue || "", serial(p.depot), serial(p.recu),
+      s === "recup" ? "récupérée" : ST[s].l, s === "recup" ? jo(p.depot, p.recu) : s === "avalider" ? null : jo(p.depot, today()),
+      rl.length, serial(rl[rl.length - 1]), p.note || ""]);
   });
-  var csv = rows.map(function (r) { return r.map(function (c) { c = String(c == null ? "" : c); return /[";\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(";"); }).join("\r\n");
-  dl("Suivi PV " + today() + ".csv", "﻿" + csv, "text/csv;charset=utf-8");
+  var ws = XLSX.utils.aoa_to_sheet(data);
+  for (var r = 1; r < data.length; r++) DATECOLS.forEach(function (c) { var a = XLSX.utils.encode_cell({ r: r, c: c }); if (ws[a] && ws[a].t === "n") ws[a].z = "dd/mm/yyyy"; });
+  ws["!cols"] = COLS.map(function (h, i) {
+    return { wch: DATECOLS.indexOf(i) >= 0 ? 12 : Math.min(50, Math.max.apply(null, data.map(function (row) { return String(row[i] == null ? "" : row[i]).length; })) + 2) };
+  });
+  ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.max(0, data.length - 1), c: COLS.length - 1 } }) };
+  return ws;
+}
+function nomOnglet(s, pris) {
+  var b = String(s || "Feuille").replace(/[\\\/\?\*\[\]:]/g, " ").slice(0, 31) || "Feuille", n = b, i = 2;
+  while (pris.indexOf(n.toLowerCase()) >= 0) { n = b.slice(0, 27) + " (" + i++ + ")"; }
+  pris.push(n.toLowerCase()); return n;
+}
+function slug(s) { return String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+/* onglets : liste de [nom, PV[]] */
+function ecrire(onglets, nom) {
+  if (typeof XLSX === "undefined") { toast("Export impossible : la bibliothèque Excel n'a pas pu se charger (connexion internet ?)"); return false; }
+  var wb = XLSX.utils.book_new(), pris = [];
+  onglets.forEach(function (o) { XLSX.utils.book_append_sheet(wb, feuille(o[1]), nomOnglet(o[0], pris)); });
+  try { XLSX.writeFile(wb, nom + "_" + today() + ".xlsx"); toast("Export Excel téléchargé"); return true; }
+  catch (e) { toast("Le téléchargement a été bloqué par le navigateur"); return false; }
+}
+/* Total + un onglet par catégorie non vide */
+function ongletsParCat(ps, cats) {
+  var o = [["Total", ps]];
+  CATS.forEach(function (c) { if (cats.indexOf(c[0]) < 0) return; var l = ps.filter(function (p) { return st(p) === c[0]; }); if (l.length) o.push([c[1], l]); });
+  return o;
+}
+
+function expSel() {
+  var cats = [].slice.call(document.querySelectorAll("#eCats input:checked")).map(function (i) { return i.value; });
+  var ch = $("eChaff").value, co = $("eContrat").value;
+  return { cats: cats, ch: ch, co: co, ps: liste().filter(function (p) {
+    return cats.indexOf(st(p)) >= 0 && (!ch || p.chaff === ch) && (!co || p.contrat === co);
+  }) };
+}
+function majExp() {
+  var ch = $("eChaff").value, co = $("eContrat").value;
+  var base = liste().filter(function (p) { return (!ch || p.chaff === ch) && (!co || p.contrat === co); });
+  [].slice.call(document.querySelectorAll("#eCats label")).forEach(function (l) {
+    var k = l.querySelector("input").value; l.querySelector(".pill").textContent = base.filter(function (p) { return st(p) === k; }).length;
+  });
+  var n = expSel().ps.length;
+  $("eGo").disabled = !n; $("eGo").textContent = "Exporter la sélection (" + n + " PV)";
+}
+$("bExport").onclick = function () {
+  var E = $("eCats"); E.textContent = "";
+  CATS.forEach(function (c) {
+    var l = el("label", "ck"), i = document.createElement("input");
+    i.type = "checkbox"; i.value = c[0]; i.checked = ui.st ? ui.st === c[0] : c[0] !== "avalider";
+    l.appendChild(i); l.appendChild(document.createTextNode(c[1])); l.appendChild(el("span", "pill", "0")); E.appendChild(l);
+  });
+  var f = $("eChaff"); f.textContent = ""; f.appendChild(new Option("Tous", ""));
+  uniq(liste().map(function (p) { return p.chaff; })).forEach(function (c) { f.appendChild(new Option(c, c)); });
+  f.value = ui.chaff; $("eContrat").value = ui.contrat;
+  majExp(); show($("dExp"));
+};
+$("eCats").addEventListener("change", majExp); $("eChaff").onchange = majExp; $("eContrat").onchange = majExp;
+$("eTout").onclick = function () { document.querySelectorAll("#eCats input").forEach(function (i) { i.checked = true; }); majExp(); return false; };
+$("eGo").onclick = function () {
+  var x = expSel(); if (!x.ps.length) return;
+  var mode = document.querySelector("input[name=eMode]:checked").value, onglets;
+  if (mode === "cat") onglets = ongletsParCat(x.ps, x.cats);
+  else if (mode === "chaff") {
+    var cs = uniq(x.ps.map(function (p) { return p.chaff; }));
+    onglets = (cs.length > 1 ? [["Total", x.ps]] : []).concat(cs.map(function (c) { return [c, x.ps.filter(function (p) { return p.chaff === c; })]; }));
+  }
+  else onglets = [["PV", x.ps]];
+  var lib = x.cats.length === CATS.length ? "" : "_" + x.cats.map(function (k) { return slug(CATS.filter(function (c) { return c[0] === k; })[0][1]); }).join("-");
+  if (ecrire(onglets, "PV" + (x.ch ? "_" + slug(x.ch) : "") + (x.co ? "_" + x.co : "") + lib)) $("dExp").close();
+};
+$("eTotal").onclick = function () {
+  var ps = liste(); if (!ps.length) { toast("Aucun PV à exporter"); return; }
+  if (ecrire(ongletsParCat(ps, CATS.map(function (c) { return c[0]; })), "PV_total")) $("dExp").close();
 };
 
 /* rappel de sauvegarde : une fois par semaine s'il y a des PV */

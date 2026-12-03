@@ -50,6 +50,7 @@ kbd{font:600 11px/1 ui-monospace,Menlo,monospace;border:1px solid var(--line2);b
 .hb{display:flex;gap:2px}
 #sync,#outils,#theme,#pvlink{flex:none;width:40px;height:40px;border-radius:12px;background:none;color:var(--muted);border:0;display:flex;align-items:center;justify-content:center;position:relative}
 #pvlink{width:auto;padding:0 10px;gap:5px;font-weight:600;font-size:13px;text-decoration:none}
+@media (pointer:coarse){#pvlink{display:none}} /* page PV utilisée seulement au bureau : masquée sur téléphone */
 #sync:hover,#outils:hover,#theme:hover,#pvlink:hover{background:var(--hover);color:var(--text)}
 #sync::after{content:"";position:absolute;right:8px;top:8px;width:9px;height:9px;border-radius:50%;background:var(--muted);border:2px solid var(--bg)}
 #sync.ok::after{background:var(--ok)}#sync.wait::after{background:var(--warn)}#sync.err::after{background:var(--danger)}

@@ -338,7 +338,7 @@ a.dx{display:inline-flex;align-items:center;justify-content:center;text-decorati
 .dpv-seg{display:flex;gap:8px;margin-bottom:10px}
 .dpv-seg label{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border:1px solid var(--line2);border-radius:var(--rc);cursor:pointer;font-weight:600;font-size:14px}
 .dpv-seg label:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--text)}
-.dpv-seg input{accent-color:var(--accent)}
+.dpv-seg input{accent-color:var(--accent);width:20px;height:20px}
 .dpv-ta{width:100%;font:inherit;padding:10px 14px;border:1px solid var(--line2);border-radius:var(--rc);background:var(--card);color:var(--text);margin-bottom:10px;resize:vertical}
 .sh-box .note.dpv-vide,.dpv-ta.dpv-vide{background:var(--warn-soft);border-color:var(--warn)}
 .sh-box .note.dpv-fixe,.dpv-ta.dpv-fixe{background:var(--soft)}
@@ -1297,15 +1297,15 @@ function dpvEtape1(d,v){
     champ("ouvr","Ouvrage souterrain (type)");
     var r5=el("div","dpv-2");b.appendChild(r5);champ("nb","Nombre","text","1",r5);champ("emp","Emprise occupée (m-m²-m³)","text","",r5);
     champ("fouille","Fouille (tranchées, regards, branchements…)");
-    b.appendChild(el("label","dpv-l","Sens de la fouille"));
-    var seg=el("div","dpv-seg");[["L","Longitudinale"],["T","Transversale"]].forEach(function(o){var l=el("label"),r=document.createElement("input");r.type="radio";r.name="dpvSens";r.value=o[0];r.checked=v.sens===o[0];l.appendChild(r);l.appendChild(document.createTextNode(o[1]));seg.appendChild(l);});
+    b.appendChild(el("label","dpv-l","Sens de la fouille (l’un, l’autre ou les deux)"));
+    var seg=el("div","dpv-seg");[["L","Longitudinale"],["T","Transversale"]].forEach(function(o){var l=el("label"),r=document.createElement("input");r.type="checkbox";r.name="dpvSens";r.value=o[0];r.checked=String(v.sens||"").indexOf(o[0])>=0;l.appendChild(r);l.appendChild(document.createTextNode(o[1]));seg.appendChild(l);});
     b.appendChild(seg);
     var err=el("p","sh-err");b.appendChild(err);
     var ok=el("button","add sh-ok","Vérifier avant téléchargement →");ok.type="button";b.appendChild(ok);
     var conf=false;
     ok.onclick=function(){
       Object.keys(I).forEach(function(k){v[k]=I[k].value.trim();});v.contrat=sc.value;
-      var r=b.querySelector("input[name=dpvSens]:checked");v.sens=r?r.value:"";
+      v.sens=Array.prototype.map.call(b.querySelectorAll("input[name=dpvSens]:checked"),function(x){return x.value;}).join("");
       var mq=[];if(!v.num)mq.push("n° dossier");if(!v.adresse)mq.push("adresse");if(!v.d0||!v.d1||!v.d2)mq.push("dates");
       if(mq.length){err.textContent="À compléter : "+mq.join(", ")+".";return;}
       if(v.d2<v.d1){err.textContent="La date de fin est avant la date de début.";return;}
@@ -1351,7 +1351,7 @@ function dpvEtape2(d,v){
     });
     b.appendChild(el("div","g","6. Sens de la fouille (cases à cocher)"));
     [["L","Longitudinale","Case à cocher36"],["T","Transversale","Case à cocher37"]].forEach(function(x){
-      var l=el("label","dpv-ck"),c=document.createElement("input");c.type="checkbox";c.checked=v.sens===x[0];c.dataset.cas=x[2];
+      var l=el("label","dpv-ck"),c=document.createElement("input");c.type="checkbox";c.checked=String(v.sens||"").indexOf(x[0])>=0;c.dataset.cas=x[2];
       l.appendChild(c);l.appendChild(document.createTextNode(x[1]));b.appendChild(l);cks.push(c);
     });
     var err=el("p","sh-err");b.appendChild(err);

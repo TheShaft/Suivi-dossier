@@ -342,6 +342,8 @@ a.dx{display:inline-flex;align-items:center;justify-content:center;text-decorati
 .dpv-ta{width:100%;font:inherit;padding:10px 14px;border:1px solid var(--line2);border-radius:var(--rc);background:var(--card);color:var(--text);margin-bottom:10px;resize:vertical}
 .sh-box .note.dpv-vide,.dpv-ta.dpv-vide{background:var(--warn-soft);border-color:var(--warn)}
 .sh-box .note.dpv-fixe,.dpv-ta.dpv-fixe{background:var(--soft)}
+.dpv-bm{font-size:13px;margin:-4px 0 10px;font-weight:600}
+.dpv-bm.ok{color:var(--ok)}.dpv-bm.ko{color:var(--danger)}.dpv-bm.nc{color:var(--warn)}
 .dpv-ck{display:flex;align-items:center;gap:10px;font-size:14px;margin:0 0 8px;cursor:pointer}
 .dpv-ck input{width:20px;height:20px}
 .sh-sep{border:0;border-top:1px solid var(--line);margin:16px 0 12px}
@@ -1267,6 +1269,19 @@ function dpvDefs2(){
 function dpvAddM(s,n){var p=String(s||"").split("-");if(p.length!==3)return "";var d=new Date(+p[0],p[1]-1,1,12);d.setMonth(d.getMonth()+n);d.setDate(Math.min(+p[2],new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return iso(d);}
 function dpvAddJ(s,n){var p=String(s||"").split("-");if(p.length!==3)return "";var d=new Date(+p[0],p[1]-1,+p[2],12);d.setDate(d.getDate()+n);return iso(d);}
 function dpvLatin(s){return String(s).replace(/[‘’ʼ]/g,"'").replace(/[“”]/g,'"').replace(/[–—−]/g,"-").replace(/…/g,"...").replace(/[  ]/g," ").replace(/[^\n\x20-\x7E -ÿŒœ€]/g,"");}
+/* Les 28 communes de Bordeaux Métropole : seul périmètre de ce modèle de demande */
+var BM_COMMUNES=["Ambarès-et-Lagrave","Ambès","Artigues-près-Bordeaux","Bassens","Bègles","Blanquefort","Bordeaux","Bouliac","Le Bouscat","Bruges","Carbon-Blanc","Cenon","Eysines","Floirac","Gradignan","Le Haillan","Lormont","Martignas-sur-Jalle","Mérignac","Parempuyre","Pessac","Saint-Aubin-de-Médoc","Saint-Louis-de-Montferrand","Saint-Médard-en-Jalles","Saint-Vincent-de-Paul","Le Taillan-Médoc","Talence","Villenave-d’Ornon"];
+function bmNorm(t){t=String(t||"").toLowerCase();try{t=t.normalize("NFD").replace(/[\u0300-\u036f]/g,"");}catch(e){}
+  return " "+t.replace(/[’'`]/g," ").replace(/[^a-z0-9]+/g," ").replace(/\bste\b/g,"sainte").replace(/\bst\b/g,"saint").trim()+" ";}
+/* commune de l'adresse : {bm:true|false|null, nom} — on regarde d'abord ce qui suit le code postal */
+function communeBM(adr){
+  var a=String(adr||""),m=a.match(/\b(\d{5})\b\s*,?\s*([^,\d][^,]*)$/),zone=m?m[2]:a;
+  var z=bmNorm(zone),best=null;
+  BM_COMMUNES.forEach(function(c){var n=bmNorm(c),n2=bmNorm(c.replace(/^Le /,""));if((z.indexOf(n)>=0||z.indexOf(n2)>=0)&&(!best||n.length>bmNorm(best).length))best=c;});
+  if(best)return {bm:true,nom:best};
+  if(m&&m[2].trim())return {bm:false,nom:m[2].trim()};
+  return {bm:null,nom:""};
+}
 function demandePV(d){
   dpvDefs().then(function(){dpvEtape1(d,null);},function(){toast("Le modèle PDF n’a pas pu se charger",null,null,3500);});
 }
@@ -1283,6 +1298,10 @@ function dpvEtape1(d,v){
     var r1=el("div","dpv-2");b.appendChild(r1);champ("num","N° dossier","text","",r1);
     var wc=el("div"),lc=el("label","dpv-l","Contrat"),sc=document.createElement("select");sc.className="note";["BEIN","RCC"].forEach(function(o){sc.appendChild(new Option(o,o));});sc.value=v.contrat;lc.appendChild(sc);wc.appendChild(lc);r1.appendChild(wc);
     champ("adresse","Adresse (n° rue, code postal ville)","text","12 rue des Lilas, 33000 Bordeaux");
+    var cbm=el("p","dpv-bm");b.appendChild(cbm);
+    var majBM=function(){var c=communeBM(I.adresse.value);cbm.className="dpv-bm "+(c.bm===true?"ok":c.bm===false?"ko":"nc");
+      cbm.textContent=c.bm===true?"✓ "+c.nom+" : commune de Bordeaux Métropole":c.bm===false?"✕ "+c.nom+" n’est pas dans Bordeaux Métropole : ce modèle ne s’applique pas":"Commune non reconnue : ajoute « code postal + ville » à la fin de l’adresse";};
+    I.adresse.addEventListener("input",majBM);majBM();
     b.appendChild(el("div","g","Dates"));
     var r2=el("div","dpv-2");b.appendChild(r2);champ("d0","Date de la demande","date","",r2);champ("d1","Début des travaux (+2 mois)","date","",r2);
     var r3=el("div","dpv-2");b.appendChild(r3);champ("d2","Fin des travaux (+3 jours)","date","",r3);
@@ -1302,13 +1321,16 @@ function dpvEtape1(d,v){
     b.appendChild(seg);
     var err=el("p","sh-err");b.appendChild(err);
     var ok=el("button","add sh-ok","Vérifier avant téléchargement →");ok.type="button";b.appendChild(ok);
-    var conf=false;
+    var conf=false,confC=false;
     ok.onclick=function(){
       Object.keys(I).forEach(function(k){v[k]=I[k].value.trim();});v.contrat=sc.value;
       v.sens=Array.prototype.map.call(b.querySelectorAll("input[name=dpvSens]:checked"),function(x){return x.value;}).join("");
       var mq=[];if(!v.num)mq.push("n° dossier");if(!v.adresse)mq.push("adresse");if(!v.d0||!v.d1||!v.d2)mq.push("dates");
       if(mq.length){err.textContent="À compléter : "+mq.join(", ")+".";return;}
       if(v.d2<v.d1){err.textContent="La date de fin est avant la date de début.";return;}
+      var cm=communeBM(v.adresse);
+      if(cm.bm===false){err.textContent="Ce modèle est réservé aux 28 communes de Bordeaux Métropole ("+cm.nom+" n’en fait pas partie).";return;}
+      if(cm.bm===null&&!confC){confC=true;err.textContent="La commune n’est pas reconnue dans l’adresse. Vérifie qu’elle fait partie de Bordeaux Métropole, puis clique à nouveau pour continuer.";return;}
       if(!v.sens&&!conf){conf=true;err.textContent="Ni « Longitudinale » ni « Transversale » n’est coché. Clique à nouveau pour continuer sans.";return;}
       /* on garde dans le dossier ce qui a été saisi */
       d.dem={contrat:v.contrat,ouvr:v.ouvr,nb:v.nb,emp:v.emp,fouille:v.fouille,sens:v.sens};

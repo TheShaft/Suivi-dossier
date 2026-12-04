@@ -332,6 +332,18 @@ a.dx{display:inline-flex;align-items:center;justify-content:center;text-decorati
 .sh-err{color:var(--danger);font-size:13px;margin:-2px 0 8px}
 .sh-p{color:var(--muted);font-size:14px;margin:0 0 10px}
 .sh-ta{width:100%;font:12px/1.4 ui-monospace,Menlo,monospace;padding:10px;border:1px solid var(--line2);border-radius:var(--rc);background:var(--bg);color:var(--text);margin-bottom:10px;resize:vertical}
+.dpv-l{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:0 0 4px}
+.sh-box input[type=date].note{width:100%;height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:var(--rc);background:var(--card);color:var(--text);font:inherit}
+.dpv-2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.dpv-seg{display:flex;gap:8px;margin-bottom:10px}
+.dpv-seg label{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border:1px solid var(--line2);border-radius:var(--rc);cursor:pointer;font-weight:600;font-size:14px}
+.dpv-seg label:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--text)}
+.dpv-seg input{accent-color:var(--accent)}
+.dpv-ta{width:100%;font:inherit;padding:10px 14px;border:1px solid var(--line2);border-radius:var(--rc);background:var(--card);color:var(--text);margin-bottom:10px;resize:vertical}
+.sh-box .note.dpv-vide,.dpv-ta.dpv-vide{background:var(--warn-soft);border-color:var(--warn)}
+.sh-box .note.dpv-fixe,.dpv-ta.dpv-fixe{background:var(--soft)}
+.dpv-ck{display:flex;align-items:center;gap:10px;font-size:14px;margin:0 0 8px;cursor:pointer}
+.dpv-ck input{width:20px;height:20px}
 .sh-sep{border:0;border-top:1px solid var(--line);margin:16px 0 12px}
 
 /* ---------- accueil : tableau de bord ---------- */
@@ -1239,6 +1251,138 @@ function dupliquer(src){
     setTimeout(function(){i.focus();try{i.setSelectionRange(i.value.length,i.value.length);}catch(e){}},60);
   });
 }
+/* ---------- Demande PV : remplit le PDF « Demande d'autorisation d'exécution de travaux » (Bordeaux Métropole) ---------- */
+var DPV={defs:null};
+function dpvBytes(){if(!window.MODELE_PDF_B64)return null;var b=atob(window.MODELE_PDF_B64),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
+/* l'outil PDF et le modèle ne sont chargés qu'au premier clic sur « Demande PV » */
+function dpvScript(src,ok){if(ok())return Promise.resolve();return new Promise(function(res,rej){var s=document.createElement("script");s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
+function dpvDefs(){
+  if(DPV.defs)return Promise.resolve(DPV.defs);
+  return dpvScript("pdf-lib.min.js",function(){return !!window.PDFLib;}).then(function(){return dpvScript("modele-demande.js",function(){return !!window.MODELE_PDF_B64;});}).then(dpvDefs2);
+}
+function dpvDefs2(){
+  var u=dpvBytes();if(!u||!window.PDFLib)return Promise.reject(new Error("modele"));
+  return PDFLib.PDFDocument.load(u).then(function(doc){var d={};doc.getForm().getFields().forEach(function(x){if(x instanceof PDFLib.PDFTextField){try{d[x.getName()]=(x.getText()||"").replace(/\r\n?/g,"\n");}catch(e){}}});DPV.defs=d;return d;});
+}
+function dpvAddM(s,n){var p=String(s||"").split("-");if(p.length!==3)return "";var d=new Date(+p[0],p[1]-1,1,12);d.setMonth(d.getMonth()+n);d.setDate(Math.min(+p[2],new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return iso(d);}
+function dpvAddJ(s,n){var p=String(s||"").split("-");if(p.length!==3)return "";var d=new Date(+p[0],p[1]-1,+p[2],12);d.setDate(d.getDate()+n);return iso(d);}
+function dpvLatin(s){return String(s).replace(/[‘’ʼ]/g,"'").replace(/[“”]/g,'"').replace(/[–—−]/g,"-").replace(/…/g,"...").replace(/[  ]/g," ").replace(/[^\n\x20-\x7E -ÿŒœ€]/g,"");}
+function demandePV(d){
+  dpvDefs().then(function(){dpvEtape1(d,null);},function(){toast("Le modèle PDF n’a pas pu se charger",null,null,3500);});
+}
+/* étape 1 : infos (reprises du dossier + à saisir) */
+function dpvEtape1(d,v){
+  var m=d.dem||{},t=iso(aujourdhui());
+  v=v||{num:d.nom,contrat:m.contrat||"BEIN",adresse:d.adresse||"",client:d.ent||d.cnom||"",resp:d.cnom||"",tel:d.tel||"",mail:d.mail||"",
+    ouvr:m.ouvr||"",nb:m.nb||"1",emp:m.emp||"",fouille:m.fouille||"",sens:m.sens||"",d0:t,d1:dpvAddM(t,2),d2:dpvAddJ(dpvAddM(t,2),3)};
+  sheet("Demande PV · "+d.nom,function(b){
+    b.appendChild(el("p","sh-p","Étape 1/2 : infos reprises du dossier (modifiables) et infos à compléter. Les modifications d’adresse ou de contact sont aussi enregistrées dans le dossier."));
+    var I={};
+    function champ(k,lab,type,ph,par){var w=el("div"),l=el("label","dpv-l",lab),i=el("input","note");i.type=type||"text";i.value=v[k]||"";if(ph)i.placeholder=ph;i.autocomplete="off";l.appendChild(i);w.appendChild(l);(par||b).appendChild(w);I[k]=i;return i;}
+    b.appendChild(el("div","g","Dossier"));
+    var r1=el("div","dpv-2");b.appendChild(r1);champ("num","N° dossier","text","",r1);
+    var wc=el("div"),lc=el("label","dpv-l","Contrat"),sc=document.createElement("select");sc.className="note";["BEIN","RCC"].forEach(function(o){sc.appendChild(new Option(o,o));});sc.value=v.contrat;lc.appendChild(sc);wc.appendChild(lc);r1.appendChild(wc);
+    champ("adresse","Adresse (n° rue, code postal ville)","text","12 rue des Lilas, 33000 Bordeaux");
+    b.appendChild(el("div","g","Dates"));
+    var r2=el("div","dpv-2");b.appendChild(r2);champ("d0","Date de la demande","date","",r2);champ("d1","Début des travaux (+2 mois)","date","",r2);
+    var r3=el("div","dpv-2");b.appendChild(r3);champ("d2","Fin des travaux (+3 jours)","date","",r3);
+    var m1=false,m2=false;
+    I.d0.oninput=function(){if(!m1)I.d1.value=dpvAddM(I.d0.value,2);if(!m2)I.d2.value=dpvAddJ(I.d1.value,3);};
+    I.d1.oninput=function(){m1=true;if(!m2)I.d2.value=dpvAddJ(I.d1.value,3);};I.d2.oninput=function(){m2=true;};
+    b.appendChild(el("div","g","Futur permissionnaire (client)"));
+    champ("client","Nom / raison sociale");
+    var r4=el("div","dpv-2");b.appendChild(r4);champ("resp","Personne responsable","text","",r4);champ("tel","Téléphone","tel","",r4);
+    champ("mail","Mail","email");
+    b.appendChild(el("div","g","Ouvrage et travaux (à compléter)"));
+    champ("ouvr","Ouvrage souterrain (type)");
+    var r5=el("div","dpv-2");b.appendChild(r5);champ("nb","Nombre","text","1",r5);champ("emp","Emprise occupée (m-m²-m³)","text","",r5);
+    champ("fouille","Fouille (tranchées, regards, branchements…)");
+    b.appendChild(el("label","dpv-l","Sens de la fouille"));
+    var seg=el("div","dpv-seg");[["L","Longitudinale"],["T","Transversale"]].forEach(function(o){var l=el("label"),r=document.createElement("input");r.type="radio";r.name="dpvSens";r.value=o[0];r.checked=v.sens===o[0];l.appendChild(r);l.appendChild(document.createTextNode(o[1]));seg.appendChild(l);});
+    b.appendChild(seg);
+    var err=el("p","sh-err");b.appendChild(err);
+    var ok=el("button","add sh-ok","Vérifier avant téléchargement →");ok.type="button";b.appendChild(ok);
+    var conf=false;
+    ok.onclick=function(){
+      Object.keys(I).forEach(function(k){v[k]=I[k].value.trim();});v.contrat=sc.value;
+      var r=b.querySelector("input[name=dpvSens]:checked");v.sens=r?r.value:"";
+      var mq=[];if(!v.num)mq.push("n° dossier");if(!v.adresse)mq.push("adresse");if(!v.d0||!v.d1||!v.d2)mq.push("dates");
+      if(mq.length){err.textContent="À compléter : "+mq.join(", ")+".";return;}
+      if(v.d2<v.d1){err.textContent="La date de fin est avant la date de début.";return;}
+      if(!v.sens&&!conf){conf=true;err.textContent="Ni « Longitudinale » ni « Transversale » n’est coché. Clique à nouveau pour continuer sans.";return;}
+      /* on garde dans le dossier ce qui a été saisi */
+      d.dem={contrat:v.contrat,ouvr:v.ouvr,nb:v.nb,emp:v.emp,fouille:v.fouille,sens:v.sens};
+      if(v.adresse!==(d.adresse||""))d.adresse=v.adresse;
+      if(v.tel!==(d.tel||""))d.tel=v.tel;if(v.mail!==(d.mail||""))d.mail=v.mail;
+      if(!d.cnom&&v.resp)d.cnom=v.resp;if(!d.ent&&!d.cnom&&v.client)d.ent=v.client;
+      sauver();dpvEtape2(d,v);
+    };
+  });
+}
+/* étape 2 : vérification de chaque case du PDF, puis téléchargement */
+function dpvEtape2(d,v){
+  var D=DPV.defs||{};
+  var C=[
+    ["1-3. Demande","Date de la demande","Date de la demande",isoVersFr(v.d0)],
+    ["1-3. Demande","Références de la demande","Référence demandeur",[v.num,v.contrat,v.adresse].filter(Boolean).join(" - ")],
+    ["1-3. Demande","Date de début des travaux","Date debut",isoVersFr(v.d1)],
+    ["1-3. Demande","Date de fin des travaux","Date fin",isoVersFr(v.d2)],
+    ["1-3. Demande","Adresse exacte","Adresse",v.adresse],
+    ["4. Futur permissionnaire","Nom / raison sociale","Nom 1",v.client,1],
+    ["4. Futur permissionnaire","Personne responsable (M …)","Responsable 1",v.resp],
+    ["4. Futur permissionnaire","Téléphone","Tel 1",v.tel],
+    ["4. Futur permissionnaire","Mail","Mail 1",v.mail]];
+  [["2","Maître d’ouvrage"],["3","Maître d’œuvre"],["4","Entreprise exécutant les travaux"]].forEach(function(x){
+    C.push(["4. "+x[1]+" (modèle)","Nom / adresse","Nom "+x[0],D["Nom "+x[0]]||"",1,1],["4. "+x[1]+" (modèle)","Personne responsable","Responsable "+x[0],D["Responsable "+x[0]]||"",0,1],
+      ["4. "+x[1]+" (modèle)","Téléphone","Tel "+x[0],D["Tel "+x[0]]||"",0,1],["4. "+x[1]+" (modèle)","Mail","Mail "+x[0],D["Mail "+x[0]]||"",0,1]);
+  });
+  C.push(["5-6. Ouvrage et travaux","Ouvrage souterrain (type)","Ouvrage souterrain 1",v.ouvr],["5-6. Ouvrage et travaux","Nombre","Ouvrage souterrain 3",v.nb],
+    ["5-6. Ouvrage et travaux","Emprise occupée","Ouvrage souterrain 4",v.emp],["5-6. Ouvrage et travaux","Fouille","Fouille 2",v.fouille]);
+  sheet("Vérification · "+d.nom,function(b){
+    b.appendChild(el("p","sh-p","Étape 2/2 : voici exactement ce qui sera écrit dans le PDF. Tu peux encore corriger chaque case. En jaune : case vide. En gris : texte déjà présent dans le modèle."));
+    var sec="",inps=[],cks=[];
+    C.forEach(function(c){
+      if(c[0]!==sec){sec=c[0];b.appendChild(el("div","g",sec));}
+      var l=el("label","dpv-l",c[1]),i;
+      if(c[4]){i=document.createElement("textarea");i.className="dpv-ta";i.rows=Math.max(2,String(c[3]).split("\n").length);}else{i=el("input","note");i.type="text";}
+      i.value=c[3];i.dataset.champ=c[2];if(c[5])i.classList.add("dpv-fixe");
+      var mj=function(){i.classList.toggle("dpv-vide",!i.value.trim());};i.addEventListener("input",mj);mj();
+      l.appendChild(i);b.appendChild(l);inps.push(i);
+    });
+    b.appendChild(el("div","g","6. Sens de la fouille (cases à cocher)"));
+    [["L","Longitudinale","Case à cocher36"],["T","Transversale","Case à cocher37"]].forEach(function(x){
+      var l=el("label","dpv-ck"),c=document.createElement("input");c.type="checkbox";c.checked=v.sens===x[0];c.dataset.cas=x[2];
+      l.appendChild(c);l.appendChild(document.createTextNode(x[1]));b.appendChild(l);cks.push(c);
+    });
+    var err=el("p","sh-err");b.appendChild(err);
+    var r=el("div","met-r"),bk=el("button","pbtn sh-alt sh-ok","← Modifier"),ok=el("button","add sh-ok","Télécharger le PDF");bk.type="button";ok.type="button";
+    r.appendChild(bk);r.appendChild(ok);b.appendChild(r);
+    bk.onclick=function(){dpvEtape1(d,v);};
+    ok.onclick=function(){
+      ok.disabled=true;ok.textContent="Création du PDF…";
+      PDFLib.PDFDocument.load(dpvBytes()).then(function(doc){
+        return doc.embedFont(PDFLib.StandardFonts.Helvetica).then(function(font){
+          var form=doc.getForm();
+          inps.forEach(function(i){
+            var f=form.getTextField(i.dataset.champ),t=dpvLatin(i.value.replace(/\s+$/,""));
+            f.setText(t||undefined);
+            var w=f.acroField.getWidgets()[0].getRectangle().width-4,sz=10;
+            if(!f.isMultiline()&&t){while(sz>6&&font.widthOfTextAtSize(t,sz)>w)sz-=0.5;}
+            f.setFontSize(sz);
+          });
+          cks.forEach(function(c){var x=form.getCheckBox(c.dataset.cas);if(c.checked)x.check();else x.uncheck();});
+          form.updateFieldAppearances(font);
+          return doc.save();
+        });
+      }).then(function(bytes){
+        var nom="Demande PV - "+d.nom+" - "+v.contrat+".pdf",u=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"})),a=document.createElement("a");
+        a.href=u;a.download=nom;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);a.remove();},800);
+        (d.journal=d.journal||[]).push({t:new Date().toISOString(),x:"Demande PV générée ("+v.contrat+")"});sauver();
+        fermerSheet();toast("PDF téléchargé : "+nom,null,null,3500);render();
+      }).catch(function(e){ok.disabled=false;ok.textContent="Télécharger le PDF";err.textContent="Erreur pendant la création du PDF : "+(e&&e.message||e);});
+    };
+  });
+}
 function journalBloc(d){
   var w=el("div","jr");
   w.appendChild(el("div","g","Journal"));
@@ -1991,7 +2135,8 @@ function render(){
     var ba=el("div","bacts");
     var bdu=el("button","bact","Dupliquer ce dossier");bdu.type="button";bdu.onclick=function(){dupliquer(d);};
     var brs=el("button","bact","Copier un résumé");brs.type="button";brs.onclick=function(){copierTexte(resumeDossier(d),"Résumé de "+d.nom+" copié");};
-    ba.appendChild(brs);ba.appendChild(bdu);ba.appendChild(del);
+    var bpv=el("button","bact","Demande PV (PDF)");bpv.type="button";bpv.title="Remplir la demande d’autorisation de travaux Bordeaux Métropole";bpv.onclick=function(){demandePV(d);};
+    ba.appendChild(brs);ba.appendChild(bpv);ba.appendChild(bdu);ba.appendChild(del);
     b.appendChild(ba);
     det.appendChild(b);L.appendChild(det);
   });

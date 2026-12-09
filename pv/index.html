@@ -180,7 +180,7 @@ textarea{width:100%;resize:vertical}
     <label class="f"><span>Objet</span><input id="mSubj"></label>
     <label class="f"><span>Message</span><textarea id="mBody" rows="12"></textarea></label>
   </div>
-  <div class="df"><button class="btn" data-close type="button">Fermer</button><button class="btn" id="mCopy" type="button">Copier le texte</button><button class="btn p" id="mOpen" type="button">Ouvrir dans Outlook</button></div>
+  <div class="df"><button class="btn" data-close type="button">Fermer</button><button class="btn" id="mCopy" type="button">Copier le texte</button><button class="btn" id="mOpen" type="button" title="Ouvre Outlook directement, mais sans gras (limite des liens mailto)">Outlook (texte simple)</button><button class="btn p" id="mEml" type="button" title="Télécharge un brouillon .eml qui s'ouvre dans Outlook avec la mise en forme">Brouillon Outlook (avec gras)</button></div>
 </div></dialog>
 
 <!-- Réglages -->
@@ -514,6 +514,7 @@ $("recOk").onclick = function () {
 };
 
 /* ---------- mails ---------- */
+var GED = "Merci de déposer ce mail dans GedAffaires"; /* ligne écrite en gras dans le mail de dépôt */
 function mail(kind, p) {
   var info = ["N° dossier : " + p.num, "Contrat : " + p.contrat, "CHAFF : " + p.chaff, "Date de dépôt : " + fr(p.depot), "Ville : " + (p.ville || "—"), "Rue : " + (p.rue || "—")];
   var lieu = p.ville ? " - " + p.ville : "", subj, intro, to;
@@ -530,6 +531,7 @@ function mail(kind, p) {
     info.push("Date de récupération : " + fr(p.recu));
   }
   var body = intro.concat([""], info.map(function (x) { return "- " + x; }), ["", "Cordialement,"]);
+  if (kind === "depot") body = [GED, ""].concat(body);
   if (conf.sig) body.push(conf.sig);
   $("mailTitre").textContent = kind === "depot" ? "Mail de dépôt" : kind === "relance" ? "Mail de relance" : "Mail de récupération";
   $("mTo").value = to || ""; $("mCc").value = conf.cc || "";
@@ -543,9 +545,30 @@ $("mOpen").onclick = function () {
   q.push("subject=" + enc($("mSubj").value), "body=" + enc($("mBody").value.replace(/\r/g, "")));
   location.href = "mailto:" + encodeURIComponent($("mTo").value.trim()).replace(/%40/g, "@").replace(/%3B/g, ";") + "?" + q.join("&");
 };
+/* corps du mail en HTML : la ligne GedAffaires en gras */
+function mailHtml(txt) {
+  var esc = function (x) { return x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
+  return '<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt">' + txt.replace(/\r/g, "").split("\n").map(function (l) {
+    return l.trim() === GED ? "<b>" + esc(l) + "</b>" : esc(l);
+  }).join("<br>") + "</div>";
+}
+function b64(str) { return btoa(unescape(encodeURIComponent(str))); }
+$("mEml").onclick = function () {
+  var h = function (x) { return x.replace(/[\r\n]+/g, " ").trim(); };
+  var eml = ["X-Unsent: 1", "To: " + h($("mTo").value)];
+  if ($("mCc").value.trim()) eml.push("Cc: " + h($("mCc").value));
+  eml.push("Subject: =?UTF-8?B?" + b64(h($("mSubj").value)) + "?=", "MIME-Version: 1.0", "Content-Type: text/html; charset=UTF-8",
+    "Content-Transfer-Encoding: base64", "", b64("<html><body>" + mailHtml($("mBody").value) + "</body></html>").replace(/.{76}/g, "$&\r\n"));
+  dl("Mail - " + h($("mSubj").value).replace(/[\\\/:*?"<>|]/g, "") + ".eml", eml.join("\r\n"), "message/rfc822");
+  toast("Brouillon téléchargé : ouvre-le, il s'affiche dans Outlook prêt à envoyer");
+};
 $("mCopy").onclick = function () {
   var t = "Objet : " + $("mSubj").value + "\n\n" + $("mBody").value;
-  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast("Texte copié"); }, function () {
+  var html = "<b>Objet :</b> " + $("mSubj").value.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "<br><br>" + mailHtml($("mBody").value);
+  var p = (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write)
+    ? navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([t], { type: "text/plain" }) })])
+    : (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject());
+  p.then(function () { toast("Texte copié (avec le gras)"); }, function () {
     $("mBody").select(); try { document.execCommand("copy"); toast("Message copié"); } catch (e) { toast("Copie impossible"); }
   });
 };
